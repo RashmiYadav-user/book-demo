@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Chronicle — 3D Interactive Book</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,400&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #06080e;
+      --paper: #f6f1e7;
+      --paper-dark: #e8dfd0;
+      --ink: #1e1b18;
+      --ink-muted: #5c5346;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.35);
+      --cover-bg: linear-gradient(145deg, #161b26 0%, #0d1018 100%);
+      --book-w: 340px;
+      --book-h: 490px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: radial-gradient(circle at 50% 45%, #131826 0%, var(--bg-dark) 72%);
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+
+    /* Floating dust canvas */
+    #dust {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* Ambient warm glow behind book */
+    .ambient-glow {
+      position: fixed;
+      width: 520px;
+      height: 520px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(212, 175, 55, 0.14) 0%, transparent 68%);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 0;
+      pointer-events: none;
+      filter: blur(20px);
+    }
+
+    header {
+      z-index: 5;
+      width: 100%;
+      max-width: 1000px;
+      padding: 18px 24px 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 1.25rem;
+      letter-spacing: 3px;
+      color: var(--gold);
+      text-transform: uppercase;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      letter-spacing: 0.5px;
+    }
+
+    /* 3D Scene */
+    .scene {
+      z-index: 2;
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 2000px;
+      touch-action: pan-y;
+    }
+
+    .book-wrapper {
+      position: relative;
+      width: var(--book-w);
+      height: var(--book-h);
+      transform-style: preserve-3d;
+      filter: drop-shadow(0 35px 45px rgba(0, 0, 0, 0.78));
+    }
+
+    /* Realistic book thickness base */
+    .book-base {
+      position: absolute;
+      inset: 4px -6px -4px 4px;
+      background: linear-gradient(to right, #cfc4b0, #e8dfd0);
+      border-radius: 4px 12px 12px 4px;
+      transform: translateZ(-12px);
+      box-shadow: inset -4px 0 10px rgba(0,0,0,0.2);
+    }
+
+    .leaf {
+      position: absolute;
+      inset: 0;
+      transform-origin: left center;
+      transform-style: preserve-3d;
+      cursor: pointer;
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 3px 12px 12px 3px;
+      overflow: hidden;
+      padding: 28px 26px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .face.paper {
+      background: linear-gradient(90deg, #e5dccb 0%, var(--paper) 8%, var(--paper) 96%, #e7decb 100%);
+      color: var(--ink);
+      box-shadow: inset 12px 0 22px -12px rgba(0,0,0,0.28), inset -1px 0 2px rgba(0,0,0,0.12);
+    }
+
+    .face.back {
+      transform: rotateY(180deg);
+      border-radius: 12px 3px 3px 12px;
+      background: linear-gradient(270deg, #e5dccb 0%, var(--paper) 8%, var(--paper) 96%, #e7decb 100%);
+      box-shadow: inset -12px 0 22px -12px rgba(0,0,0,0.28), inset 1px 0 2px rgba(0,0,0,0.12);
+    }
+
+    /* Leather Cover Styling */
+    .face.cover {
+      background: var(--cover-bg);
+      color: #f8fafc;
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      box-shadow: inset 14px 0 24px -10px rgba(0,0,0,0.85), inset 0 0 40px rgba(212,175,55,0.06);
+      justify-content: space-between;
+      text-align: center;
+    }
+
+    .cover-frame {
+      border: 1px solid var(--gold-soft);
+      height: 100%;
+      border-radius: 6px;
+      padding: 28px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      position: relative;
+    }
+
+    .cover-frame::before {
+      content: "✦";
+      color: var(--gold);
+      font-size: 1.2rem;
+    }
+
+    .cover-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 2.3rem;
+      line-height: 1.1;
+      font-weight: 700;
+      letter-spacing: 1px;
+      background: linear-gradient(135deg, #f6e27a 0%, #d4af37 50%, #f6e27a 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .cover-sub {
+      font-size: 0.78rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #94a3b8;
+      margin-top: 10px;
+    }
+
+    .cover-cta {
+      font-size: 0.75rem;
+      color: var(--gold);
+      border: 1px solid var(--gold-soft);
+      padding: 7px 16px;
+      border-radius: 999px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Typography inside paper pages */
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--ink-muted);
+      border-bottom: 1px solid rgba(30,27,24,0.12);
+      padding-bottom: 8px;
+      margin-bottom: 16px;
+    }
+
+    h2.serif {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 1.85rem;
+      line-height: 1.15;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+
+    .story-text {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 1.05rem;
+      line-height: 1.65;
+      color: #2f2a24;
+      text-align: justify;
+    }
+
+    .dropcap::first-letter {
+      float: left;
+      font-size: 3.1rem;
+      line-height: 0.82;
+      padding: 4px 8px 0 0;
+      font-weight: 700;
+      color: #8a6d1c;
+    }
+
+    .page-num {
+      margin-top: auto;
+      text-align: center;
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+    }
+
+    /* Gallery Grid */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .photo-card {
+      background: #fff;
+      padding: 5px 5px 14px;
+      border-radius: 4px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      transition: transform 0.25s;
+    }
+
+    .photo-card:hover { transform: scale(1.04) rotate(-1deg); }
+
+    .photo-card img {
+      width: 100%;
+      height: 102px;
+      object-fit: cover;
+      border-radius: 2px;
+      display: block;
+    }
+
+    .photo-card span {
+      display: block;
+      text-align: center;
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 0.78rem;
+      margin-top: 5px;
+      color: var(--ink-muted);
+    }
+
+    /* Quotes Page */
+    .quote-box {
+      border-left: 2px solid #b59129;
+      padding-left: 14px;
+      margin: 14px 0;
+    }
+
+    .quote-box p {
+      font-family: 'Cormorant Garamond', serif;
+      font-style: italic;
+      font-size: 1.12rem;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    .quote-box small {
+      display: block;
+      margin-top: 5px;
+      font-size: 0.72rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #8a6d1c;
+    }
+
+    /* Contact Form */
+    .contact-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .contact-form input, .contact-form textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid rgba(30,27,24,0.2);
+      border-radius: 6px;
+      background: rgba(255,255,255,0.65);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.82rem;
+      color: var(--ink);
+      outline: none;
+    }
+
+    .contact-form input:focus, .contact-form textarea:focus {
+      border-color: #b59129;
+    }
+
+    .send-btn {
+      padding: 10px;
+      border: none;
+      border-radius: 6px;
+      background: #161b26;
+      color: var(--gold);
+      font-weight: 600;
+      font-size: 0.82rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: 0.25s;
+    }
+
+    .send-btn:hover { background: #232b3d; }
+
+    .toast {
+      font-size: 0.78rem;
+      color: #166534;
+      text-align: center;
+      min-height: 18px;
+      margin-top: 4px;
+    }
+
+    /* Bottom Navigation */
+    .controls {
+      z-index: 5;
+      padding: 12px 20px 22px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .nav-btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: 0.25s;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    .nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .dots { display: flex; gap: 7px; }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.25);
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    .dot.active { background: var(--gold); transform: scale(1.3); }
+
+    /* Mobile Responsive */
+    @media (max-width: 760px) {
+      :root {
+        --book-w: min(86vw, 330px);
+        --book-h: min(67vh, 470px);
+      }
+      .hint { display: none; }
+      .face { padding: 22px 20px; }
+      .cover-title { font-size: 1.9rem; }
+      h2.serif { font-size: 1.55rem; }
+      .story-text { font-size: 0.96rem; }
+      .photo-card img { height: 84px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="dust"></canvas>
+  <div class="ambient-glow"></div>
+
+  <header>
+    <div class="brand">The Chronicle</div>
+    <div class="hint">Click, Scroll, or Swipe to flip pages</div>
+  </header>
+
+  <main class="scene" id="scene">
+    <div class="book-wrapper" id="book">
+      <div class="book-base"></div>
+
+      <!-- LEAF 1: Cover (Front) & Dedication (Back) -->
+      <div class="leaf" data-index="0">
+        <div class="face cover">
+          <div class="cover-frame">
+            <div>
+              <div class="cover-sub">Interactive Edition</div>
+            </div>
+            <div>
+              <div class="cover-title">Whispers of<br>the Horizon</div>
+              <div class="cover-sub">Stories • Art • Reflections</div>
+            </div>
+            <div class="cover-cta">Tap or Scroll to Open</div>
+          </div>
+        </div>
+        <div class="face paper back">
+          <div class="page-header"><span>Preface</span><span>Vol. I</span></div>
+          <div style="margin: auto 0; text-align: center;">
+            <p class="story-text" style="text-align: center; font-style: italic; font-size: 1.15rem;">
+              "For every dreamer who finds magic between quiet pages and starry skies."
+            </p>
+            <div style="margin-top: 22px; color: #8a6d1c; font-size: 1.2rem;">❧</div>
+          </div>
+          <div class="page-num">i</div>
+        </div>
+      </div>
+
+      <!-- LEAF 2: Story (Front) & Chapter Note (Back) -->
+      <div class="leaf" data-index="1">
+        <div class="face paper front">
+          <div class="page-header"><span>Chapter I</span><span>Story</span></div>
+          <h2 class="serif">Midnight Echoes</h2>
+          <p class="story-text dropcap">
+            Beneath a velvet sky dusted with silver light, the old lantern along the mountain ridge flickered softly. Every traveler who passed the quiet valley carried a story untold—memories folded like letters inside worn coat pockets.
+          </p>
+          <p class="story-text" style="margin-top: 12px;">
+            As the wind moved through the pines, the pages of time seemed to turn on their own, revealing that the greatest journeys begin the moment we dare to step beyond the familiar.
+          </p>
+          <div class="page-num">01</div>
+        </div>
+        <div class="face paper back">
+          <div class="page-header"><span>Field Notes</span><span>Archive</span></div>
+          <h2 class="serif">Captured Light</h2>
+          <p class="story-text">
+            A visual journal gathered across misty coasts, timeless architecture, and golden horizons—each frame frozen in stillness.
+          </p>
+          <div style="margin-top: 20px; border-top: 1px dashed rgba(30,27,24,0.2); padding-top: 14px; font-size: 0.8rem; color: var(--ink-muted);">
+            <strong>Coordinates:</strong> 36.3932° N, 25.4615° E<br>
+            <strong>Season:</strong> Late Autumn
+          </div>
+          <div class="page-num">02</div>
+        </div>
+      </div>
+
+      <!-- LEAF 3: Gallery (Front) & Interlude (Back) -->
+      <div class="leaf" data-index="2">
+        <div class="face paper front">
+          <div class="page-header"><span>Chapter II</span><span>Gallery</span></div>
+          <h2 class="serif">Visual Echoes</h2>
+          <div class="gallery-grid">
+            <div class="photo-card">
+              <img src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=400&q=80" alt="Ocean">
+              <span>Golden Tide</span>
+            </div>
+            <div class="photo-card">
+              <img src="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=400&q=80" alt="Mountains">
+              <span>Alpine Mist</span>
+            </div>
+            <div class="photo-card">
+              <img src="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=400&q=80" alt="Kyoto">
+              <span>Old Streets</span>
+            </div>
+            <div class="photo-card">
+              <img src="https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=400&q=80" alt="Stars">
+              <span>Starlight</span>
+            </div>
+          </div>
+          <div class="page-num">03</div>
+        </div>
+        <div class="face paper back">
+          <div class="page-header"><span>Interlude</span><span>Reflections</span></div>
+          <div style="margin: auto 0; text-align: center;">
+            <div style="font-size: 2rem; color: #8a6d1c; margin-bottom: 10px;">✦</div>
+            <h2 class="serif">Words That Stay</h2>
+            <p class="story-text" style="text-align: center;">
+              A small collection of thoughts worth carrying into tomorrow.
+            </p>
+          </div>
+          <div class="page-num">04</div>
+        </div>
+      </div>
+
+      <!-- LEAF 4: Quotes (Front) & Colophon (Back) -->
+      <div class="leaf" data-index="3">
+        <div class="face paper front">
+          <div class="page-header"><span>Chapter III</span><span>Quotes</span></div>
+          <h2 class="serif">Timeless Lines</h2>
+          <div class="quote-box">
+            <p>"Not all those who wander are lost."</p>
+            <small>— J.R.R. Tolkien</small>
+          </div>
+          <div class="quote-box">
+            <p>"We write to taste life twice, in the moment and in retrospect."</p>
+            <small>— Anaïs Nin</small>
+          </div>
+          <div class="quote-box">
+            <p>"Simplicity is the ultimate sophistication."</p>
+            <small>— Leonardo da Vinci</small>
+          </div>
+          <div class="page-num">05</div>
+        </div>
+        <div class="face paper back">
+          <div class="page-header"><span>Connect</span><span>Details</span></div>
+          <h2 class="serif">Stay in Touch</h2>
+          <p class="story-text">
+            Have a story, collaboration, or project idea in mind? Leave a note on the next page and let’s create something memorable.
+          </p>
+          <div style="margin-top: 20px; font-size: 0.82rem; color: var(--ink-muted); line-height: 1.8;">
+            <strong>Studio:</strong> Digital Craft<br>
+            <strong>Email:</strong> hello@chronicle.design<br>
+            <strong>Location:</strong> India
+          </div>
+          <div class="page-num">06</div>
+        </div>
+      </div>
+
+      <!-- LEAF 5: Contact (Front) & Back Cover (Back) -->
+      <div class="leaf" data-index="4">
+        <div class="face paper front" onclick="event.stopPropagation()">
+          <div class="page-header"><span>Chapter IV</span><span>Contact</span></div>
+          <h2 class="serif">Send a Note</h2>
+          <form class="contact-form" id="contactForm">
+            <input type="text" placeholder="Your Name" required />
+            <input type="email" placeholder="Your Email" required />
+            <textarea rows="3" placeholder="Write your message..." required></textarea>
+            <button type="submit" class="send-btn">Send Message</button>
+            <div class="toast" id="toast"></div>
+          </form>
+          <div class="page-num">07</div>
+        </div>
+        <div class="face cover back">
+          <div class="cover-frame">
+            <div class="cover-sub">Finis</div>
+            <div>
+              <div class="cover-title" style="font-size: 1.8rem;">Thank You<br>for Reading</div>
+              <div class="cover-sub">Crafted with 3D Web</div>
+            </div>
+            <div class="cover-cta" id="resetBtn">Back to Cover</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <nav class="controls">
+    <button class="nav-btn" id="prevBtn">← Prev</button>
+    <div class="dots" id="dots"></div>
+    <button class="nav-btn" id="nextBtn">Next →</button>
+  </nav>
+
+  <script>
+    const leaves = Array.from(document.querySelectorAll('.leaf'));
+    const book = document.getElementById('book');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const dotsEl = document.getElementById('dots');
+    const total = leaves.length;
+    let current = 0; // 0 = Cover, 1..4 = Open spreads, 5 = Back cover
+    let isAnimating = false;
+
+    // Create pagination dots
+    for (let i = 0; i <= total; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot' + (i === 0 ? ' active' : '');
+      d.onclick = () => goToPage(i);
+      dotsEl.appendChild(d);
+    }
+
+    function isMobile() {
+      return window.innerWidth <= 760;
+    }
+
+    function updateBookPosition() {
+      let targetX = 0;
+      if (!isMobile()) {
+        if (current > 0 && current < total) targetX = 170;
+        else if (current === total) targetX = 340;
+      }
+      gsap.to(book, { x: targetX, duration: 0.7, ease: 'power2.inOut' });
+    }
+
+    function syncZIndex() {
+      leaves.forEach((leaf, i) => {
+        leaf.style.zIndex = i < current ? i + 1 : total - i;
+        if (isMobile()) {
+          leaf.style.opacity = i < current ? 0 : 1;
+          leaf.style.pointerEvents = i === current || (current === total && i === total - 1) ? 'auto' : 'none';
+          if (current === total && i === total - 1) leaf.style.opacity = 1;
+        } else {
+          leaf.style.opacity = 1;
+          leaf.style.pointerEvents = 'auto';
+        }
+      });
+    }
+
+    function updateUI() {
+      prevBtn.disabled = current === 0;
+      nextBtn.disabled = current === total;
+      document.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i === current));
+    }
+
+    function flipNext() {
+      if (isAnimating || current >= total) return;
+      isAnimating = true;
+      const leaf = leaves[current];
+      leaf.style.zIndex = 20;
+      current++;
+
+      updateBookPosition();
+      updateUI();
+
+      gsap.to(leaf, {
+        rotateY: -180,
+        duration: 0.85,
+        ease: 'power2.inOut',
+        onComplete: () => {
+          syncZIndex();
+          isAnimating = false;
+        }
+      });
+    }
+
+    function flipPrev() {
+      if (isAnimating || current <= 0) return;
+      isAnimating = true;
+      current--;
+      const leaf = leaves[current];
+      leaf.style.zIndex = 20;
+      leaf.style.opacity = 1;
+
+      updateBookPosition();
+      updateUI();
+
+      gsap.to(leaf, {
+        rotateY: 0,
+        duration: 0.85,
+        ease: 'power2.inOut',
+        onComplete: () => {
+          syncZIndex();
+          isAnimating = false;
+        }
+      });
+    }
+
+    function goToPage(target) {
+      if (isAnimating || target === current) return;
+      const step = () => {
+        if (current < target) { flipNext(); setTimeout(step, 180); }
+        else if (current > target) { flipPrev(); setTimeout(step, 180); }
+      };
+      step();
+    }
+
+    // Click on leaf to flip
+    leaves.forEach((leaf, i) => {
+      leaf.addEventListener('click', () => {
+        if (i >= current) flipNext();
+        else flipPrev();
+      });
+    });
+
+    prevBtn.onclick = flipPrev;
+    nextBtn.onclick = flipNext;
+    document.getElementById('resetBtn').onclick = (e) => {
+      e.stopPropagation();
+      goToPage(0);
+    };
+
+    // Scroll to flip (debounced)
+    let scrollLock = false;
+    window.addEventListener('wheel', (e) => {
+      if (scrollLock) return;
+      if (Math.abs(e.deltaY) > 25) {
+        scrollLock = true;
+        if (e.deltaY > 0) flipNext();
+        else flipPrev();
+        setTimeout(() => (scrollLock = false), 550);
+      }
+    }, { passive: true });
+
+    // Touch swipe for mobile
+    let touchStartX = 0;
+    const scene = document.getElementById('scene');
+    scene.addEventListener('touchstart', e => touchStartX = e.touches[0].clientX, { passive: true });
+    scene.addEventListener('touchend', e => {
+      const diff = e.changedTouches[0].clientX - touchStartX;
+      if (diff < -45) flipNext();
+      if (diff > 45) flipPrev();
+    }, { passive: true });
+
+    // Contact Form handler
+    document.getElementById('contactForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      document.getElementById('toast').textContent = '✓ Message received! Thank you.';
+      e.target.reset();
+      setTimeout(() => document.getElementById('toast').textContent = '', 3500);
+    });
+
+    // Floating Gold Dust Particles
+    const canvas = document.getElementById('dust');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+
+    function initParticles() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      particles = Array.from({ length: 65 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 1.8 + 0.4,
+        vx: (Math.random() - 0.5) * 0.25,
+        vy: -Math.random() * 0.35 - 0.08,
+        alpha: Math.random() * 0.6 + 0.2
+      }));
+    }
+
+    function animateParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.y < -5) { p.y = canvas.height + 5; p.x = Math.random() * canvas.width; }
+        if (p.x < -5) p.x = canvas.width + 5;
+        if (p.x > canvas.width + 5) p.x = -5;
+        ctx.fillStyle = `rgba(212, 175, 55, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      requestAnimationFrame(animateParticles);
+    }
+
+    window.addEventListener('resize', () => {
+      initParticles();
+      updateBookPosition();
+      syncZIndex();
+    });
+
+    // Initial setup & entrance animation
+    syncZIndex();
+    updateUI();
+    initParticles();
+    animateParticles();
+    gsap.from(book, { y: 30, opacity: 0, duration: 1, ease: 'power3.out' });
+  </script>
+</body>
+</html>
